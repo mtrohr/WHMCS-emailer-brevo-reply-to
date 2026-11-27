@@ -93,3 +93,39 @@ Layout:
 - `modules/mail/Brevo/lib/PayloadBuilder.php`: payload mapping and Reply-To rules.
 - `modules/mail/Brevo/lib/HttpTransport.php`: curl wrapper. Tests replace it with `tests/FakeTransport.php`.
 - `tests/stubs/whmcs.php`: stubs for the WHMCS classes, the interface, the trait, `CurrentUser`, and `logActivity()`.
+
+## Trial termination hook
+
+`includes/hooks/trial_termination.php` terminates trial services a set number of days after they expire. It runs once a day with the WHMCS cron, on the `DailyCronJob` hook.
+
+A service gets terminated when all of these hold:
+
+- Its product ID is in `productIds`.
+- Its status is in `statuses`. The default is Active and Suspended.
+- Its Next Due Date is more than `daysAfterExpiry` days in the past. Services with no Next Due Date are never touched.
+
+Services with a provisioning module go through Module Terminate, so the module removes the account on the server. Services without a module get the status Terminated and today as the termination date.
+
+### Settings
+
+Edit `trial_termination_config()` at the top of the file.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| productIds | empty | Product IDs of your trial products. Empty means the hook does nothing. |
+| daysAfterExpiry | 7 | Days after the Next Due Date before termination. |
+| statuses | Active, Suspended | Service statuses the hook terminates. |
+| maxPerRun | 50 | Cap on terminations per cron run. 0 removes the cap. The rest wait for the next day. |
+| dryRun | true | Logs the services it would terminate and changes nothing. |
+
+### Install
+
+1. Set `productIds` and `daysAfterExpiry` in the file.
+2. Copy the file to `<whmcs>/includes/hooks/trial_termination.php`.
+3. Wait for the next daily cron run, or run `php -q crons/cron.php do --DailyCronJob` from the WHMCS root.
+4. Open System Logs, Activity Log, and filter for `Trial Termination`. Each service appears as `Dry run. Would terminate trial service #ID`.
+5. Confirm the list. Then set `dryRun` to `false` and upload the file again.
+
+From then on, each run logs one line per terminated or failed service plus a summary line. A failed service stays as is and gets retried on the next run.
+
+To remove the hook, delete the file from `includes/hooks/`.
